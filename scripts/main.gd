@@ -4,6 +4,7 @@ const PLAYER_SCRIPT = preload("res://scripts/player.gd")
 const VEHICLE_SCRIPT = preload("res://scripts/vehicle.gd")
 const NPC_SCRIPT = preload("res://scripts/pedestrian.gd")
 const JOYSTICK_SCRIPT = preload("res://scripts/joystick.gd")
+const MINIMAP_SCRIPT = preload("res://scripts/minimap.gd")
 var player: CharacterBody3D
 var active_hero := 0
 var hero_names := ["JASON", "LUCIA"]
@@ -60,24 +61,25 @@ func _build_world() -> void:
     environment.background_mode = Environment.BG_SKY
     var sky := Sky.new()
     var sky_material := ProceduralSkyMaterial.new()
-    sky_material.sky_top_color = Color(0.12, 0.48, 0.82)
-    sky_material.sky_horizon_color = Color(0.72, 0.84, 0.94)
-    sky_material.ground_bottom_color = Color(0.16, 0.20, 0.18)
-    sky_material.ground_horizon_color = Color(0.48, 0.55, 0.52)
+    sky_material.sky_top_color = Color(0.12, 0.20, 0.48)
+    sky_material.sky_horizon_color = Color(1.0, 0.55, 0.36)
+    sky_material.ground_bottom_color = Color(0.12, 0.13, 0.19)
+    sky_material.ground_horizon_color = Color(0.72, 0.36, 0.29)
     sky_material.sun_angle_max = 25.0
     sky_material.use_debanding = true
     sky.sky_material = sky_material
     environment.sky = sky
-    environment.background_color = Color(0.35, 0.62, 0.86)
+    environment.background_color = Color(0.95, 0.48, 0.34)
     environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    environment.ambient_light_color = Color(0.78, 0.8, 0.86)
+    environment.ambient_light_color = Color(1.0, 0.68, 0.52)
     environment.ambient_light_energy = 0.85
     environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
     env.environment = environment
     add_child(env)
     var sun := DirectionalLight3D.new()
-    sun.rotation_degrees = Vector3(-48, -32, 0)
-    sun.light_energy = 1.25
+    sun.rotation_degrees = Vector3(-18, -32, 0)
+    sun.light_color = Color(1.0, 0.68, 0.48)
+    sun.light_energy = 1.05
     sun.shadow_enabled = true
     add_child(sun)
 
@@ -127,8 +129,48 @@ func _build_coast_and_port() -> void:
         _box("Port container", Vector3(-80, 2.0, z), Vector3(15, 4, 8), Color(0.72,0.25,0.12))
         _box("Port container", Vector3(-62, 2.0, z), Vector3(15, 4, 8), Color(0.12,0.32,0.58))
     _box("Pier", Vector3(90, 0.1, 55), Vector3(6,0.5,34), Color(0.4,0.3,0.2))
+    _build_ferris_wheel()
     for z in range(42, 71, 8):
         _box("Pier post", Vector3(87, -0.8, z), Vector3(0.5,2.0,0.5), Color(0.3,0.22,0.14))
+
+func _build_ferris_wheel() -> void:
+    var center := Vector3(103, 7.0, -18.0)
+    _box("Ferris wheel left support", center + Vector3(-3.0,-3.8,0), Vector3(0.55,8.0,0.55), Color(0.24,0.25,0.32))
+    _box("Ferris wheel right support", center + Vector3(3.0,-3.8,0), Vector3(0.55,8.0,0.55), Color(0.24,0.25,0.32))
+    var wheel := MeshInstance3D.new()
+    var ring := TorusMesh.new()
+    ring.inner_radius = 0.16
+    ring.outer_radius = 5.2
+    wheel.mesh = ring
+    wheel.position = center
+    wheel.rotation.x = PI / 2.0
+    var ring_mat := StandardMaterial3D.new()
+    ring_mat.albedo_color = Color(0.95,0.28,0.58)
+    ring_mat.emission_enabled = true
+    ring_mat.emission = Color(0.8,0.08,0.32)
+    ring_mat.emission_energy_multiplier = 0.7
+    wheel.material_override = ring_mat
+    add_child(wheel)
+    for i in range(8):
+        var spoke := MeshInstance3D.new()
+        var bar := BoxMesh.new()
+        bar.size = Vector3(10.2,0.12,0.12)
+        spoke.mesh = bar
+        spoke.position = center
+        spoke.rotation = Vector3(PI / 2.0, 0.0, float(i) * PI / 8.0)
+        spoke.material_override = ring_mat
+        add_child(spoke)
+        var gondola := MeshInstance3D.new()
+        var cabin := BoxMesh.new()
+        cabin.size = Vector3(0.85,0.75,0.75)
+        gondola.mesh = cabin
+        var angle := float(i) * PI / 4.0
+        gondola.position = center + Vector3(cos(angle) * 5.2, sin(angle) * 5.2, 0.0)
+        var cabin_mat := StandardMaterial3D.new()
+        cabin_mat.albedo_color = [Color(0.1,0.75,0.9),Color(1.0,0.45,0.12),Color(0.8,0.2,0.6),Color(0.95,0.8,0.2)][i % 4]
+        gondola.material_override = cabin_mat
+        add_child(gondola)
+    _box("Ferris wheel axle", center, Vector3(0.9,0.9,1.0), Color(0.85,0.82,0.72))
 
 func _build_airport() -> void:
     _box("Airport apron", Vector3(-65, 0.01, 93), Vector3(75, 0.15, 35), Color(0.25,0.27,0.28))
@@ -150,6 +192,14 @@ func _build_city_props() -> void:
             _box("Fuel pump", p + Vector3(dx,1.1,-1), Vector3(0.8,2.2,0.8), Color(0.85,0.86,0.82))
     _box("Supermarket", Vector3(58,3,28), Vector3(20,6,16), Color(0.78,0.72,0.58))
     _box("Restaurant", Vector3(58,2.5,-25), Vector3(16,5,12), Color(0.72,0.38,0.24))
+    _box("VICE CITY neon sign", Vector3(58,5.45,-31.2), Vector3(10,0.7,0.18), Color(0.95,0.12,0.52))
+    for z in range(-90, 91, 30):
+        _box("Streetlight pole", Vector3(12,3.0,z), Vector3(0.16,6.0,0.16), Color(0.12,0.13,0.16))
+        _box("Streetlight arm", Vector3(13.0,5.85,z), Vector3(2.0,0.12,0.12), Color(0.12,0.13,0.16))
+        _box("Streetlight lamp", Vector3(14.0,5.78,z), Vector3(0.65,0.18,0.42), Color(1.0,0.78,0.48))
+    for p in [Vector3(35,0,-55), Vector3(70,0,-55), Vector3(35,0,55), Vector3(70,0,55)]:
+        _box("Palm planter", p, Vector3(2.0,0.35,2.0), Color(0.42,0.32,0.23))
+        _palm(p + Vector3(0,0.2,0))
 
 func _build_vehicles() -> void:
     var positions := [Vector3(0,0.1,-12),Vector3(36,0.1,-40),Vector3(-36,0.1,-75),Vector3(72,0.1,8),Vector3(-72,0.1,42),Vector3(0,0.1,78)]
@@ -247,25 +297,35 @@ func _spawn_player() -> void:
 func _build_hud() -> void:
     hud = CanvasLayer.new()
     add_child(hud)
-    var panel := ColorRect.new()
-    panel.color = Color(0.02,0.04,0.06,0.76)
-    panel.position = Vector2(18, 16)
-    panel.size = Vector2(350, 105)
-    hud.add_child(panel)
+    var minimap := Control.new()
+    minimap.name = "Vice City minimap"
+    minimap.set_script(MINIMAP_SCRIPT)
+    minimap.position = Vector2(18, 18)
+    minimap.size = Vector2(184, 184)
+    hud.add_child(minimap)
     status_label = Label.new()
-    status_label.position = Vector2(32, 20)
-    status_label.add_theme_font_size_override("font_size", 23)
+    status_label.position = Vector2(900, 18)
+    status_label.size = Vector2(350, 42)
+    status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    status_label.add_theme_font_size_override("font_size", 25)
+    status_label.add_theme_color_override("font_color", Color(0.25,1.0,0.62))
     hud.add_child(status_label)
-    mission_label = Label.new()
-    mission_label.position = Vector2(32, 54)
-    mission_label.text = "MISSION 01  |  Explore Vice City"
-    mission_label.add_theme_font_size_override("font_size", 15)
-    hud.add_child(mission_label)
     day_label = Label.new()
-    day_label.position = Vector2(32, 80)
-    day_label.text = "17:30  |  SUNNY"
-    day_label.add_theme_font_size_override("font_size", 14)
+    day_label.position = Vector2(1050, 62)
+    day_label.size = Vector2(200, 32)
+    day_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    day_label.text = "17:30  |  SUNSET"
+    day_label.add_theme_font_size_override("font_size", 21)
+    day_label.add_theme_color_override("font_color", Color(1.0,0.95,0.85))
     hud.add_child(day_label)
+    mission_label = Label.new()
+    mission_label.position = Vector2(420, 20)
+    mission_label.size = Vector2(440, 34)
+    mission_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    mission_label.text = "VICE CITY  |  Explore the city"
+    mission_label.add_theme_font_size_override("font_size", 18)
+    mission_label.add_theme_color_override("font_color", Color(1.0,0.82,0.72))
+    hud.add_child(mission_label)
     joystick = Control.new()
     joystick.name = "Circular movement joystick"
     joystick.set_script(JOYSTICK_SCRIPT)
@@ -309,7 +369,7 @@ func _set_hero(index: int) -> void:
 func _update_status() -> void:
     if status_label:
         var stars := "★".repeat(wanted_level) + "☆".repeat(6 - wanted_level)
-        status_label.text = "%s   $%d   %s" % [hero_names[active_hero], money, stars]
+        status_label.text = "$%d   %s   %s" % [money, hero_names[active_hero], stars]
 
 func _enter_nearest_vehicle() -> void:
     var nearest: CharacterBody3D
