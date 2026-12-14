@@ -1,18 +1,53 @@
 extends Node3D
 
 const PLAYER_SCRIPT = preload("res://scripts/player.gd")
+const VEHICLE_SCRIPT = preload("res://scripts/vehicle.gd")
+const NPC_SCRIPT = preload("res://scripts/pedestrian.gd")
 var player: CharacterBody3D
 var active_hero := 0
 var hero_names := ["JASON", "LUCIA"]
-var hero_colors := [Color(0.16, 0.28, 0.42), Color(0.55, 0.18, 0.22)]
+var hero_colors := [Color(0.16, 0.28, 0.42), Color(0.62, 0.2, 0.28)]
 var hud: CanvasLayer
 var status_label: Label
+var mission_label: Label
+var vehicles: Array[CharacterBody3D] = []
+var active_vehicle: CharacterBody3D
+var wanted_level := 0
+var money := 2500
+var clock_minutes := 17 * 60 + 30
+var clock_timer := 0.0
+var day_label: Label
+var city_seed := 731
 
 func _ready() -> void:
+    randomize()
     _build_world()
     _spawn_player()
     _build_hud()
     _set_hero(0)
+    _update_status()
+
+func _process(delta: float) -> void:
+    clock_timer += delta
+    if clock_timer >= 5.0:
+        clock_timer = 0.0
+        clock_minutes = (clock_minutes + 1) % 1440
+        if day_label:
+            day_label.text = "%02d:%02d" % [clock_minutes / 60, clock_minutes % 60]
+    if player and player.consume_interact():
+        if active_vehicle:
+            _exit_vehicle()
+        else:
+            _enter_nearest_vehicle()
+    if active_vehicle and player:
+        player.global_position = active_vehicle.global_position + Vector3(0, 0.3, 0)
+        var forward_value := float(player.touch["forward"]) - float(player.touch["back"])
+        var steer_value := float(player.touch["right"]) - float(player.touch["left"])
+        if Input.is_key_pressed(KEY_W): forward_value = 1.0
+        if Input.is_key_pressed(KEY_S): forward_value = -1.0
+        if Input.is_key_pressed(KEY_A): steer_value = -1.0
+        if Input.is_key_pressed(KEY_D): steer_value = 1.0
+        active_vehicle.set_control(forward_value, steer_value)
 
 func _build_world() -> void:
     var env := WorldEnvironment.new()
@@ -20,35 +55,115 @@ func _build_world() -> void:
     environment.background_mode = Environment.BG_SKY
     environment.sky = Sky.new()
     environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    environment.ambient_light_color = Color(0.72, 0.78, 0.86)
-    environment.ambient_light_energy = 0.8
+    environment.ambient_light_color = Color(0.78, 0.8, 0.86)
+    environment.ambient_light_energy = 0.85
+    environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
     env.environment = environment
     add_child(env)
-
     var sun := DirectionalLight3D.new()
     sun.rotation_degrees = Vector3(-48, -32, 0)
-    sun.light_energy = 1.2
+    sun.light_energy = 1.25
+    sun.shadow_enabled = true
     add_child(sun)
 
-    _box("Road", Vector3(0, -0.15, 0), Vector3(100, 0.3, 100), Color(0.12, 0.14, 0.16))
-    _box("Central avenue", Vector3(0, 0.02, 0), Vector3(12, 0.05, 100), Color(0.2, 0.21, 0.22))
-    _box("Cross street", Vector3(0, 0.03, 0), Vector3(100, 0.06, 10), Color(0.2, 0.21, 0.22))
-    for x in [-42, -27, -13, 14, 29, 43]:
-        for z in [-42, -25, 25, 42]:
-            var h := float(8 + int(abs(x + z)) % 13)
-            var colors := [Color(0.83,0.66,0.48), Color(0.82,0.78,0.65), Color(0.55,0.68,0.7)]
-            _box("Apartment block", Vector3(x, h/2.0, z), Vector3(9, h, 9), colors[int(abs(x*z)) % 3])
-            _box("Roof", Vector3(x, h + 0.15, z), Vector3(9.3, 0.3, 9.3), Color(0.3,0.32,0.34))
-    for z in range(-44, 45, 12):
-        _box("Palm trunk", Vector3(-8, 2.2, z), Vector3(0.45, 4.4, 0.45), Color(0.38,0.24,0.12))
-        _box("Palm crown", Vector3(-8, 4.7, z), Vector3(3.2, 0.35, 3.2), Color(0.12,0.35,0.2))
-    _box("Beachfront", Vector3(48, -0.02, 0), Vector3(4, 0.08, 100), Color(0.78,0.68,0.48))
-    _box("Ocean", Vector3(58, -0.3, 0), Vector3(16, 0.2, 100), Color(0.08,0.42,0.62))
-    for z in range(-45, 46, 8):
-        _box("Lane marking", Vector3(0, 0.08, z), Vector3(0.18, 0.03, 3), Color(0.9,0.85,0.62))
-    _make_car(Vector3(5, 0.55, -8), Color(0.7,0.12,0.1))
-    _make_car(Vector3(-5, 0.55, 13), Color(0.12,0.28,0.65))
-    _make_car(Vector3(4, 0.55, 25), Color(0.75,0.68,0.2))
+    _box("World ground", Vector3(0, -0.3, 0), Vector3(270, 0.5, 270), Color(0.22, 0.36, 0.24))
+    _build_roads_and_districts()
+    _build_coast_and_port()
+    _build_airport()
+    _build_city_props()
+    _build_vehicles()
+    _build_pedestrians()
+    _build_safehouse()
+
+func _build_roads_and_districts() -> void:
+    for x in range(-108, 109, 36):
+        _box("North south avenue", Vector3(x, -0.02, 0), Vector3(9, 0.12, 240), Color(0.16, 0.17, 0.18))
+        for z in range(-110, 111, 12):
+            _box("Road dash", Vector3(x, 0.055, z), Vector3(0.16, 0.025, 4.0), Color(0.9, 0.82, 0.58))
+    for z in range(-108, 109, 36):
+        _box("East west avenue", Vector3(0, -0.015, z), Vector3(240, 0.12, 9), Color(0.16, 0.17, 0.18))
+        for x in range(-110, 111, 12):
+            _box("Road dash", Vector3(x, 0.055, z), Vector3(4.0, 0.025, 0.16), Color(0.9, 0.82, 0.58))
+    var palette := [Color(0.83,0.65,0.46), Color(0.82,0.77,0.63), Color(0.55,0.68,0.7), Color(0.74,0.48,0.4), Color(0.68,0.72,0.63)]
+    for x in range(-90, 91, 18):
+        for z in range(-90, 91, 18):
+            if abs(x) % 36 < 8 or abs(z) % 36 < 8:
+                continue
+            if x > 54:
+                continue
+            var height := float(7 + ((abs(x * 7 + z * 3) % 19)))
+            var width := float(10 + (abs(x + z * 2) % 5))
+            var color: Color = palette[abs(x * 3 + z) % palette.size()]
+            _box("City building", Vector3(x, height / 2.0, z), Vector3(width, height, 11), color)
+            _box("Roof parapet", Vector3(x, height + 0.15, z), Vector3(width + 0.4, 0.3, 11.4), Color(0.28,0.3,0.32))
+            _box("Shopfront", Vector3(x, 1.3, z - 5.56), Vector3(width * 0.72, 1.9, 0.08), Color(0.12,0.23,0.28))
+            _box("Shop sign", Vector3(x, 2.55, z - 5.65), Vector3(width * 0.55, 0.42, 0.12), Color(0.95,0.62,0.22))
+    _box("Downtown tower", Vector3(-20, 19, -20), Vector3(13, 38, 13), Color(0.42,0.53,0.58))
+    _box("Downtown tower crown", Vector3(-20, 38.3, -20), Vector3(13.5, 0.6, 13.5), Color(0.12,0.18,0.23))
+    _box("City park", Vector3(18, 0.02, 18), Vector3(23, 0.12, 23), Color(0.18,0.42,0.23))
+    for p in [Vector3(10,0,10),Vector3(25,0,10),Vector3(10,0,25),Vector3(25,0,25)]:
+        _palm(p)
+
+func _build_coast_and_port() -> void:
+    _box("Beach sand", Vector3(104, -0.02, 0), Vector3(22, 0.12, 250), Color(0.78,0.68,0.48))
+    _box("Ocean", Vector3(124, -0.18, 0), Vector3(22, 0.2, 270), Color(0.04,0.34,0.55))
+    _box("Harbor quay", Vector3(-78, 0.05, -100), Vector3(52, 1.0, 26), Color(0.42,0.43,0.42))
+    for z in [-108, -96, -84]:
+        _box("Port container", Vector3(-80, 2.0, z), Vector3(15, 4, 8), Color(0.72,0.25,0.12))
+        _box("Port container", Vector3(-62, 2.0, z), Vector3(15, 4, 8), Color(0.12,0.32,0.58))
+    _box("Pier", Vector3(90, 0.1, 55), Vector3(6,0.5,34), Color(0.4,0.3,0.2))
+    for z in range(42, 71, 8):
+        _box("Pier post", Vector3(87, -0.8, z), Vector3(0.5,2.0,0.5), Color(0.3,0.22,0.14))
+
+func _build_airport() -> void:
+    _box("Airport apron", Vector3(-65, 0.01, 93), Vector3(75, 0.15, 35), Color(0.25,0.27,0.28))
+    _box("Runway", Vector3(-65, 0.02, 119), Vector3(105, 0.16, 13), Color(0.12,0.13,0.14))
+    for x in range(-110, -15, 12):
+        _box("Runway centerline", Vector3(x,0.12,119), Vector3(6,0.03,0.22), Color(0.92,0.92,0.85))
+    _box("Airport terminal", Vector3(-65, 5, 73), Vector3(35,10,15), Color(0.68,0.72,0.72))
+    _box("Terminal glass", Vector3(-65, 5, 65.35), Vector3(27,5,0.15), Color(0.12,0.34,0.43))
+    _box("Hangar", Vector3(-105, 4, 78), Vector3(18,8,18), Color(0.68,0.67,0.58))
+
+func _build_city_props() -> void:
+    for z in range(-105, 106, 15):
+        _palm(Vector3(7,0,z))
+        _palm(Vector3(48,0,z))
+    for p in [Vector3(-42,0,-42),Vector3(42,0,-42),Vector3(-42,0,42),Vector3(42,0,42)]:
+        _box("Gas station canopy", p + Vector3(0,4,0), Vector3(13,0.5,9), Color(0.9,0.72,0.25))
+        _box("Gas station shop", p + Vector3(0,1.8,6), Vector3(8,3.6,5), Color(0.78,0.75,0.65))
+        for dx in [-3.5,3.5]:
+            _box("Fuel pump", p + Vector3(dx,1.1,-1), Vector3(0.8,2.2,0.8), Color(0.85,0.86,0.82))
+    _box("Supermarket", Vector3(58,3,28), Vector3(20,6,16), Color(0.78,0.72,0.58))
+    _box("Restaurant", Vector3(58,2.5,-25), Vector3(16,5,12), Color(0.72,0.38,0.24))
+
+func _build_vehicles() -> void:
+    var positions := [Vector3(4,0.1,8),Vector3(-8,0.1,30),Vector3(40,0.1,8),Vector3(-40,0.1,-8),Vector3(60,0.1,-40),Vector3(-60,0.1,48)]
+    var colors := [Color(0.75,0.12,0.1),Color(0.1,0.25,0.68),Color(0.78,0.65,0.12),Color(0.18,0.48,0.34),Color(0.7,0.7,0.72),Color(0.42,0.18,0.5)]
+    for i in range(positions.size()):
+        var car := CharacterBody3D.new()
+        car.set_script(VEHICLE_SCRIPT)
+        car.position = positions[i]
+        car.rotation.y = PI / 2.0 if i % 2 == 0 else 0.0
+        add_child(car)
+        var body := car.get_node_or_null("Body") as MeshInstance3D
+        if body and body.material_override:
+            body.material_override.albedo_color = colors[i]
+        vehicles.append(car)
+
+func _build_pedestrians() -> void:
+    for i in range(18):
+        var npc := CharacterBody3D.new()
+        npc.set_script(NPC_SCRIPT)
+        npc.position = Vector3(randf_range(-75,75),0.2,randf_range(-75,75))
+        add_child(npc)
+
+func _build_safehouse() -> void:
+    _box("Jason and Lucia safehouse", Vector3(76,2.2,0), Vector3(13,4.4,12), Color(0.74,0.58,0.42))
+    _box("Safehouse door", Vector3(76,1.2,-6.1), Vector3(1.5,2.4,0.15), Color(0.22,0.12,0.08))
+
+func _palm(pos: Vector3) -> void:
+    _box("Palm trunk", pos + Vector3(0,2.0,0), Vector3(0.38,4.0,0.38), Color(0.38,0.24,0.12))
+    _box("Palm leaves", pos + Vector3(0,4.2,0), Vector3(3.0,0.3,3.0), Color(0.1,0.34,0.18))
 
 func _box(label: String, pos: Vector3, size: Vector3, color: Color) -> void:
     var body := StaticBody3D.new()
@@ -60,7 +175,7 @@ func _box(label: String, pos: Vector3, size: Vector3, color: Color) -> void:
     mesh.mesh = box
     var mat := StandardMaterial3D.new()
     mat.albedo_color = color
-    mat.roughness = 0.85
+    mat.roughness = 0.82
     mesh.material_override = mat
     body.add_child(mesh)
     var collision := CollisionShape3D.new()
@@ -70,62 +185,57 @@ func _box(label: String, pos: Vector3, size: Vector3, color: Color) -> void:
     body.add_child(collision)
     add_child(body)
 
-func _make_car(pos: Vector3, color: Color) -> void:
-    _box("Parked car body", pos, Vector3(2.2, 0.8, 4.2), color)
-    _box("Car cabin", pos + Vector3(0, 0.65, -0.2), Vector3(1.7, 0.65, 2.0), Color(0.12,0.16,0.19))
-
 func _spawn_player() -> void:
     player = CharacterBody3D.new()
     player.name = "Player"
     player.set_script(PLAYER_SCRIPT)
     add_child(player)
     player.position = Vector3(0, 1.2, 5)
-    var pivot := Node3D.new()
-    pivot.position = Vector3(0, 1.5, 0)
-    player.add_child(pivot)
-    var camera := Camera3D.new()
-    camera.position = Vector3(0, 2.2, 6.5)
-    camera.rotation_degrees.x = -12
-    camera.current = true
-    pivot.add_child(camera)
 
 func _build_hud() -> void:
     hud = CanvasLayer.new()
     add_child(hud)
     var panel := ColorRect.new()
-    panel.color = Color(0.02,0.04,0.06,0.72)
+    panel.color = Color(0.02,0.04,0.06,0.76)
     panel.position = Vector2(18, 16)
-    panel.size = Vector2(330, 88)
+    panel.size = Vector2(350, 105)
     hud.add_child(panel)
     status_label = Label.new()
-    status_label.position = Vector2(32, 22)
-    status_label.add_theme_font_size_override("font_size", 25)
+    status_label.position = Vector2(32, 20)
+    status_label.add_theme_font_size_override("font_size", 23)
     hud.add_child(status_label)
-    var mission := Label.new()
-    mission.position = Vector2(32, 57)
-    mission.text = "MISSION 01  •  Explore the neighborhood"
-    mission.add_theme_font_size_override("font_size", 15)
-    hud.add_child(mission)
-    _add_button("↑", Vector2(105, -150), "forward")
-    _add_button("↓", Vector2(105, -65), "back")
-    _add_button("←", Vector2(18, -105), "left")
-    _add_button("→", Vector2(192, -105), "right")
-    _add_button("RUN", Vector2(-190, -150), "run")
-    _add_button("SWITCH", Vector2(-190, -75), "switch")
+    mission_label = Label.new()
+    mission_label.position = Vector2(32, 54)
+    mission_label.text = "MISSION 01  |  Explore Vice City"
+    mission_label.add_theme_font_size_override("font_size", 15)
+    hud.add_child(mission_label)
+    day_label = Label.new()
+    day_label.position = Vector2(32, 80)
+    day_label.text = "17:30  |  SUNNY"
+    day_label.add_theme_font_size_override("font_size", 14)
+    hud.add_child(day_label)
+    _add_button("▲", Vector2(110,-164), "forward")
+    _add_button("▼", Vector2(110,-76), "back")
+    _add_button("◀", Vector2(20,-120), "left")
+    _add_button("▶", Vector2(200,-120), "right")
+    _add_button("RUN", Vector2(-190,-164), "run")
+    _add_button("JUMP", Vector2(-190,-88), "jump")
+    _add_button("USE / CAR", Vector2(-300,-88), "interact")
+    _add_button("SWITCH", Vector2(-300,-164), "switch")
 
 func _add_button(caption: String, offset: Vector2, action: String) -> void:
     var b := Button.new()
     b.text = caption
-    b.custom_minimum_size = Vector2(76, 64)
+    b.custom_minimum_size = Vector2(88, 66)
     b.anchor_left = 1.0 if offset.x < 0 else 0.0
     b.anchor_right = 1.0 if offset.x < 0 else 0.0
     b.anchor_top = 1.0
     b.anchor_bottom = 1.0
     b.offset_left = offset.x
-    b.offset_right = offset.x + 76
+    b.offset_right = offset.x + 88
     b.offset_top = offset.y
-    b.offset_bottom = offset.y + 64
-    b.add_theme_font_size_override("font_size", 20)
+    b.offset_bottom = offset.y + 66
+    b.add_theme_font_size_override("font_size", 17)
     b.button_down.connect(func(): player.set_touch_action(action, true))
     b.button_up.connect(func(): player.set_touch_action(action, false))
     hud.add_child(b)
@@ -133,11 +243,48 @@ func _add_button(caption: String, offset: Vector2, action: String) -> void:
 func _set_hero(index: int) -> void:
     active_hero = index
     player.set_hero_color(hero_colors[index])
-    status_label.text = "%s  |  $2,500" % hero_names[index]
+    _update_status()
 
-func _unhandled_key_input(event: InputEvent) -> void:
-    if event is InputEventKey and event.pressed and event.keycode == KEY_TAB:
-        _set_hero(1 - active_hero)
+func _update_status() -> void:
+    if status_label:
+        var stars := "★".repeat(wanted_level) + "☆".repeat(6 - wanted_level)
+        status_label.text = "%s   $%d   %s" % [hero_names[active_hero], money, stars]
+
+func _enter_nearest_vehicle() -> void:
+    var nearest: CharacterBody3D
+    var best := 5.5
+    for car in vehicles:
+        var d := player.global_position.distance_to(car.global_position)
+        if d < best:
+            best = d
+            nearest = car
+    if nearest:
+        active_vehicle = nearest
+        player.visible = false
+        player.set_physics_process(false)
+        mission_label.text = "DRIVING  |  Hold ▲ to accelerate, ◀ ▶ to steer"
+
+func _exit_vehicle() -> void:
+    if not active_vehicle:
+        return
+    player.global_position = active_vehicle.global_position + active_vehicle.global_transform.basis.x * 2.2 + Vector3(0,0.3,0)
+    active_vehicle.set_control(0.0,0.0)
+    active_vehicle = null
+    player.visible = true
+    player.set_physics_process(true)
+    mission_label.text = "MISSION 01  |  Explore Vice City"
+
+func _set_wanted(value: int) -> void:
+    wanted_level = clampi(value,0,6)
+    _update_status()
 
 func switch_hero() -> void:
     _set_hero(1 - active_hero)
+
+func _unhandled_key_input(event: InputEvent) -> void:
+    if event is InputEventKey and event.pressed:
+        if event.keycode == KEY_TAB:
+            switch_hero()
+        elif event.keycode == KEY_E:
+            if active_vehicle: _exit_vehicle()
+            else: _enter_nearest_vehicle()
