@@ -78,19 +78,21 @@ func _update_camera() -> void:
         camera.rotation.x = look_pitch
 
 func _physics_process(delta: float) -> void:
-    var forward_input := -stick_vector.y
-    var side_input := stick_vector.x
-    if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): forward_input = 1.0
-    elif Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): forward_input = -1.0
-    if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): side_input = 1.0
-    elif Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): side_input = -1.0
-    rotate_y(-side_input * TURN_SPEED * delta)
-    var direction := -global_transform.basis.z
+    var move_input := stick_vector
+    if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): move_input.y = -1.0
+    elif Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): move_input.y = 1.0
+    if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): move_input.x = 1.0
+    elif Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): move_input.x = -1.0
+    var direction := Vector3.ZERO
+    if move_input.length() > 0.08:
+        direction = (camera_pivot.global_transform.basis * Vector3(move_input.x, 0.0, move_input.y)).normalized()
+        var target_yaw := atan2(-direction.x, -direction.z)
+        rotation.y = lerp_angle(rotation.y, target_yaw, minf(TURN_SPEED * delta * 2.0, 1.0))
     var speed := RUN_SPEED if touch["run"] or Input.is_key_pressed(KEY_SHIFT) else WALK_SPEED
     if swim_area:
         speed *= 0.58
-    velocity.x = direction.x * forward_input * speed
-    velocity.z = direction.z * forward_input * speed
+    velocity.x = direction.x * speed
+    velocity.z = direction.z * speed
     if not is_on_floor():
         velocity.y -= (8.0 if swim_area else GRAVITY) * delta
     elif touch["jump"] or Input.is_key_pressed(KEY_SPACE):
