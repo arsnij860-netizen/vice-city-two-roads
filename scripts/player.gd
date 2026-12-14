@@ -23,15 +23,65 @@ func _ready() -> void:
     collision.position.y = 0.88
     add_child(collision)
     body_mesh = MeshInstance3D.new()
-    var capsule_mesh := CapsuleMesh.new()
-    capsule_mesh.radius = 0.38
-    capsule_mesh.height = 1.75
-    body_mesh.mesh = capsule_mesh
-    body_mesh.position.y = 0.88
+    var torso := CapsuleMesh.new()
+    torso.radius = 0.29
+    torso.height = 0.92
+    body_mesh.mesh = torso
+    body_mesh.position = Vector3(0, 1.08, 0)
     var mat := StandardMaterial3D.new()
     mat.albedo_color = Color(0.16, 0.28, 0.42)
+    mat.roughness = 0.88
     body_mesh.material_override = mat
     add_child(body_mesh)
+    var head := MeshInstance3D.new()
+    var head_mesh := SphereMesh.new()
+    head_mesh.radius = 0.22
+    head_mesh.height = 0.44
+    head.mesh = head_mesh
+    head.position = Vector3(0, 1.72, 0)
+    var skin := StandardMaterial3D.new()
+    skin.albedo_color = Color(0.72, 0.48, 0.34)
+    head.material_override = skin
+    add_child(head)
+    var hair := MeshInstance3D.new()
+    var hair_mesh := SphereMesh.new()
+    hair_mesh.radius = 0.225
+    hair_mesh.height = 0.25
+    hair.mesh = hair_mesh
+    hair.position = Vector3(0, 1.88, 0)
+    var hair_mat := StandardMaterial3D.new()
+    hair_mat.albedo_color = Color(0.12, 0.075, 0.045)
+    hair.material_override = hair_mat
+    add_child(hair)
+    for side in [-1.0, 1.0]:
+        var arm := MeshInstance3D.new()
+        var arm_mesh := CapsuleMesh.new()
+        arm_mesh.radius = 0.115
+        arm_mesh.height = 0.72
+        arm.mesh = arm_mesh
+        arm.position = Vector3(side * 0.37, 1.05, 0)
+        arm.rotation.z = side * -0.12
+        arm.material_override = mat
+        add_child(arm)
+        var leg := MeshInstance3D.new()
+        var leg_mesh := CapsuleMesh.new()
+        leg_mesh.radius = 0.145
+        leg_mesh.height = 0.78
+        leg.mesh = leg_mesh
+        leg.position = Vector3(side * 0.16, 0.43, 0)
+        var pants := StandardMaterial3D.new()
+        pants.albedo_color = Color(0.12, 0.16, 0.22)
+        leg.material_override = pants
+        add_child(leg)
+        var shoe := MeshInstance3D.new()
+        var shoe_mesh := BoxMesh.new()
+        shoe_mesh.size = Vector3(0.25, 0.13, 0.38)
+        shoe.mesh = shoe_mesh
+        shoe.position = Vector3(side * 0.16, 0.09, -0.06)
+        var shoe_mat := StandardMaterial3D.new()
+        shoe_mat.albedo_color = Color(0.88, 0.86, 0.8)
+        shoe.material_override = shoe_mat
+        add_child(shoe)
     camera_pivot = Node3D.new()
     camera_pivot.position.y = 1.45
     add_child(camera_pivot)
