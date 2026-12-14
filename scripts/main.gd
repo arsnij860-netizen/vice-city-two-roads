@@ -3,6 +3,7 @@ extends Node3D
 const PLAYER_SCRIPT = preload("res://scripts/player.gd")
 const VEHICLE_SCRIPT = preload("res://scripts/vehicle.gd")
 const NPC_SCRIPT = preload("res://scripts/pedestrian.gd")
+const JOYSTICK_SCRIPT = preload("res://scripts/joystick.gd")
 var player: CharacterBody3D
 var active_hero := 0
 var hero_names := ["JASON", "LUCIA"]
@@ -17,6 +18,7 @@ var money := 2500
 var clock_minutes := 17 * 60 + 30
 var clock_timer := 0.0
 var day_label: Label
+var joystick: Control
 var city_seed := 731
 
 func _ready() -> void:
@@ -41,8 +43,9 @@ func _process(delta: float) -> void:
             _enter_nearest_vehicle()
     if active_vehicle and player:
         player.global_position = active_vehicle.global_position + Vector3(0, 0.3, 0)
-        var forward_value := float(player.touch["forward"]) - float(player.touch["back"])
-        var steer_value := float(player.touch["right"]) - float(player.touch["left"])
+        var stick := joystick.get_vector() if joystick else Vector2.ZERO
+        var forward_value := -stick.y
+        var steer_value := stick.x
         if Input.is_key_pressed(KEY_W): forward_value = 1.0
         if Input.is_key_pressed(KEY_S): forward_value = -1.0
         if Input.is_key_pressed(KEY_A): steer_value = -1.0
@@ -137,7 +140,7 @@ func _build_city_props() -> void:
     _box("Restaurant", Vector3(58,2.5,-25), Vector3(16,5,12), Color(0.72,0.38,0.24))
 
 func _build_vehicles() -> void:
-    var positions := [Vector3(4,0.1,8),Vector3(-8,0.1,30),Vector3(40,0.1,8),Vector3(-40,0.1,-8),Vector3(60,0.1,-40),Vector3(-60,0.1,48)]
+    var positions := [Vector3(0,0.1,-12),Vector3(36,0.1,-40),Vector3(-36,0.1,-75),Vector3(72,0.1,8),Vector3(-72,0.1,42),Vector3(0,0.1,78)]
     var colors := [Color(0.75,0.12,0.1),Color(0.1,0.25,0.68),Color(0.78,0.65,0.12),Color(0.18,0.48,0.34),Color(0.7,0.7,0.72),Color(0.42,0.18,0.5)]
     for i in range(positions.size()):
         var car := CharacterBody3D.new()
@@ -151,10 +154,15 @@ func _build_vehicles() -> void:
         vehicles.append(car)
 
 func _build_pedestrians() -> void:
+    var sidewalk_spawns: Array[Vector3] = []
     for i in range(18):
+        var side := -1.0 if i % 2 == 0 else 1.0
+        var z := -8.0 - float(i / 2) * 8.0
+        sidewalk_spawns.append(Vector3(side * 6.0, 0.2, z))
+    for pos in sidewalk_spawns:
         var npc := CharacterBody3D.new()
         npc.set_script(NPC_SCRIPT)
-        npc.position = Vector3(randf_range(-75,75),0.2,randf_range(-75,75))
+        npc.position = pos
         add_child(npc)
 
 func _build_safehouse() -> void:
@@ -246,14 +254,23 @@ func _build_hud() -> void:
     day_label.text = "17:30  |  SUNNY"
     day_label.add_theme_font_size_override("font_size", 14)
     hud.add_child(day_label)
-    _add_button("▲", Vector2(110,-164), "forward")
-    _add_button("▼", Vector2(110,-76), "back")
-    _add_button("◀", Vector2(20,-120), "left")
-    _add_button("▶", Vector2(200,-120), "right")
-    _add_button("RUN", Vector2(-190,-164), "run")
-    _add_button("JUMP", Vector2(-190,-88), "jump")
-    _add_button("USE / CAR", Vector2(-300,-88), "interact")
-    _add_button("SWITCH", Vector2(-300,-164), "switch")
+    joystick = Control.new()
+    joystick.name = "Circular movement joystick"
+    joystick.set_script(JOYSTICK_SCRIPT)
+    joystick.anchor_left = 0.0
+    joystick.anchor_right = 0.0
+    joystick.anchor_top = 1.0
+    joystick.anchor_bottom = 1.0
+    joystick.offset_left = 28
+    joystick.offset_right = 248
+    joystick.offset_top = -248
+    joystick.offset_bottom = -28
+    joystick.mouse_filter = Control.MOUSE_FILTER_STOP
+    hud.add_child(joystick)
+    _add_button("RUN", Vector2(-250,-164), "run")
+    _add_button("JUMP", Vector2(-150,-164), "jump")
+    _add_button("USE / CAR", Vector2(-250,-88), "interact")
+    _add_button("SWITCH", Vector2(-150,-88), "switch")
 
 func _add_button(caption: String, offset: Vector2, action: String) -> void:
     var b := Button.new()
@@ -284,7 +301,7 @@ func _update_status() -> void:
 
 func _enter_nearest_vehicle() -> void:
     var nearest: CharacterBody3D
-    var best := 5.5
+    var best := 2.8
     for car in vehicles:
         var d := player.global_position.distance_to(car.global_position)
         if d < best:
@@ -294,7 +311,7 @@ func _enter_nearest_vehicle() -> void:
         active_vehicle = nearest
         player.visible = false
         player.set_physics_process(false)
-        mission_label.text = "DRIVING  |  Hold ▲ to accelerate, ◀ ▶ to steer"
+        mission_label.text = "DRIVING  |  Move the circular joystick to drive and turn"
 
 func _exit_vehicle() -> void:
     if not active_vehicle:
