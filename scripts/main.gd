@@ -106,7 +106,7 @@ func _build_roads_and_districts() -> void:
 
 func _build_coast_and_port() -> void:
     _box("Beach sand", Vector3(104, -0.02, 0), Vector3(22, 0.12, 250), Color(0.78,0.68,0.48))
-    _box("Ocean", Vector3(124, -0.18, 0), Vector3(22, 0.2, 270), Color(0.04,0.34,0.55))
+    _water_area(Vector3(124, -0.18, 0), Vector3(22, 0.2, 270))
     _box("Harbor quay", Vector3(-78, 0.05, -100), Vector3(52, 1.0, 26), Color(0.42,0.43,0.42))
     for z in [-108, -96, -84]:
         _box("Port container", Vector3(-80, 2.0, z), Vector3(15, 4, 8), Color(0.72,0.25,0.12))
@@ -160,6 +160,38 @@ func _build_pedestrians() -> void:
 func _build_safehouse() -> void:
     _box("Jason and Lucia safehouse", Vector3(76,2.2,0), Vector3(13,4.4,12), Color(0.74,0.58,0.42))
     _box("Safehouse door", Vector3(76,1.2,-6.1), Vector3(1.5,2.4,0.15), Color(0.22,0.12,0.08))
+
+
+func _water_area(pos: Vector3, size: Vector3) -> void:
+    var water := Area3D.new()
+    water.name = "Ocean swimming area"
+    water.position = pos
+    water.collision_layer = 0
+    water.collision_mask = 1
+    var collision := CollisionShape3D.new()
+    var shape := BoxShape3D.new()
+    shape.size = size
+    collision.shape = shape
+    water.add_child(collision)
+    var surface := MeshInstance3D.new()
+    var mesh := BoxMesh.new()
+    mesh.size = size
+    surface.mesh = mesh
+    var mat := StandardMaterial3D.new()
+    mat.albedo_color = Color(0.04,0.34,0.55,0.78)
+    mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    mat.roughness = 0.25
+    surface.material_override = mat
+    water.add_child(surface)
+    water.body_entered.connect(func(body: Node3D):
+        if body is CharacterBody3D and body.has_method("set"):
+            body.set("swim_area", true)
+    )
+    water.body_exited.connect(func(body: Node3D):
+        if body is CharacterBody3D and body.has_method("set"):
+            body.set("swim_area", false)
+    )
+    add_child(water)
 
 func _palm(pos: Vector3) -> void:
     _box("Palm trunk", pos + Vector3(0,2.0,0), Vector3(0.38,4.0,0.38), Color(0.38,0.24,0.12))
