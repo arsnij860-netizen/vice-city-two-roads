@@ -12,6 +12,7 @@ var look_yaw := 0.0
 var look_pitch := -0.18
 var swim_area := false
 var interact_pending := false
+var stick_vector := Vector2.ZERO
 
 func _ready() -> void:
     var collision := CollisionShape3D.new()
@@ -39,6 +40,9 @@ func _ready() -> void:
     camera.current = true
     camera_pivot.add_child(camera)
     _update_camera()
+
+func set_stick_vector(v: Vector2) -> void:
+    stick_vector = v.limit_length(1.0)
 
 func set_touch_action(action: String, pressed: bool) -> void:
     if action == "switch" and pressed:
@@ -74,8 +78,12 @@ func _update_camera() -> void:
         camera.rotation.x = look_pitch
 
 func _physics_process(delta: float) -> void:
-    var forward_input := float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP) or touch["forward"]) - float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN) or touch["back"])
-    var side_input := float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT) or touch["right"]) - float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT) or touch["left"])
+    var forward_input := -stick_vector.y
+    var side_input := stick_vector.x
+    if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): forward_input = 1.0
+    elif Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): forward_input = -1.0
+    if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): side_input = 1.0
+    elif Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): side_input = -1.0
     rotate_y(-side_input * TURN_SPEED * delta)
     var direction := -global_transform.basis.z
     var speed := RUN_SPEED if touch["run"] or Input.is_key_pressed(KEY_SHIFT) else WALK_SPEED
