@@ -36,6 +36,8 @@ func _process(delta: float) -> void:
         clock_minutes = (clock_minutes + 1) % 1440
         if day_label:
             day_label.text = "%02d:%02d" % [clock_minutes / 60, clock_minutes % 60]
+    if player and joystick:
+        player.set_stick_vector(joystick.get_vector())
     if player and player.consume_interact():
         if active_vehicle:
             _exit_vehicle()
