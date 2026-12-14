@@ -3,6 +3,7 @@ extends Node3D
 const PLAYER_SCRIPT = preload("res://scripts/player.gd")
 const VEHICLE_SCRIPT = preload("res://scripts/vehicle.gd")
 const NPC_SCRIPT = preload("res://scripts/pedestrian.gd")
+const TRAFFIC_SCRIPT = preload("res://scripts/traffic_vehicle.gd")
 const JOYSTICK_SCRIPT = preload("res://scripts/joystick.gd")
 const MINIMAP_SCRIPT = preload("res://scripts/minimap.gd")
 var player: CharacterBody3D
@@ -89,6 +90,7 @@ func _build_world() -> void:
     _build_airport()
     _build_city_props()
     _build_vehicles()
+    _build_traffic()
     _build_pedestrians()
     _build_safehouse()
 
@@ -214,6 +216,26 @@ func _build_vehicles() -> void:
         if body and body.material_override:
             body.material_override.albedo_color = colors[i]
         vehicles.append(car)
+
+
+func _build_traffic() -> void:
+    var lanes := [
+        {"x": -2.2, "direction": 1.0, "z": -92.0},
+        {"x": 2.2, "direction": -1.0, "z": -62.0},
+        {"x": -2.2, "direction": 1.0, "z": -25.0},
+        {"x": 2.2, "direction": -1.0, "z": 18.0},
+        {"x": 33.8, "direction": 1.0, "z": -88.0},
+        {"x": 38.2, "direction": -1.0, "z": -48.0},
+        {"x": 33.8, "direction": 1.0, "z": 22.0},
+        {"x": 38.2, "direction": -1.0, "z": 72.0}
+    ]
+    for lane in lanes:
+        var traffic_car := Node3D.new()
+        traffic_car.set_script(TRAFFIC_SCRIPT)
+        traffic_car.position = Vector3(lane["x"], 0.0, lane["z"])
+        traffic_car.set("travel_direction", lane["direction"])
+        traffic_car.set("cruise_speed", randf_range(5.5, 9.0))
+        add_child(traffic_car)
 
 func _build_pedestrians() -> void:
     var sidewalk_spawns: Array[Vector3] = []
