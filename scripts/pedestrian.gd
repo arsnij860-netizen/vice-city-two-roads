@@ -29,8 +29,7 @@ func _ready() -> void:
     _choose_direction()
 
 func _choose_direction() -> void:
-    var angle := PI / 2.0 if randf() < 0.5 else -PI / 2.0
-    direction = Vector3(sin(angle), 0.0, cos(angle))
+    direction = Vector3(0.0, 0.0, 1.0 if randf() < 0.5 else -1.0)
 
 func _physics_process(delta: float) -> void:
     timer -= delta
