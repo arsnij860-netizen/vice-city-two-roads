@@ -4,6 +4,7 @@ const PLAYER_SCRIPT = preload("res://scripts/player.gd")
 const VEHICLE_SCRIPT = preload("res://scripts/vehicle.gd")
 const NPC_SCRIPT = preload("res://scripts/pedestrian.gd")
 const TRAFFIC_SCRIPT = preload("res://scripts/traffic_vehicle.gd")
+const POLICE_SCRIPT = preload("res://scripts/police_car.gd")
 const JOYSTICK_SCRIPT = preload("res://scripts/joystick.gd")
 const MINIMAP_SCRIPT = preload("res://scripts/minimap.gd")
 var player: CharacterBody3D
@@ -14,6 +15,7 @@ var hud: CanvasLayer
 var status_label: Label
 var mission_label: Label
 var vehicles: Array[CharacterBody3D] = []
+var police_cars: Array[Node3D] = []
 var active_vehicle: CharacterBody3D
 var wanted_level := 0
 var money := 2500
